@@ -21,9 +21,15 @@ const SEARCH_AND_FILE_TOOLS = `- code_grep — search file CONTENTS (gitignore-a
 - fs_write_text — create or overwrite a file.
 - fs_edit_text — targeted edit; old_str must UNIQUELY match (include surrounding context). Prefer small precise edits over rewriting whole files.`;
 
-const WEB_TOOLS =
-	'- web_search / research_url — look up current docs or unfamiliar APIs when needed.\n' +
-	"- For a page's exact text (code samples, raw files, release notes), curl it with run_command.";
+/** `curl` in PowerShell is Invoke-WebRequest, which rejects curl's own flags. */
+function webTools(powershell: boolean): string {
+	const fetch = powershell
+		? "- For a page's exact text (code samples, raw files, release notes), fetch it with run_command using curl.exe. curl alone is Invoke-WebRequest and rejects curl's flags."
+		: "- For a page's exact text (code samples, raw files, release notes), curl it with run_command.";
+	return (
+		'- web_search / research_url — look up current docs or unfamiliar APIs when needed.\n' + fetch
+	);
+}
 
 const HOW_TO_WORK = `HOW TO WORK:
 - Explore before editing: grep/glob to locate code, read the relevant slices, then change it.
@@ -46,22 +52,34 @@ const MAC_BASH_NOTE =
  * A session inside a WSL distro (Windows): Linux, whatever the host is. WSL
  * puts the Windows PATH on the distro's, so `node.exe` or `git.exe` can run
  * by mistake; and under WSL2's default NAT networking the distro's
- * `localhost` is not the Windows host's.
+ * `localhost` is not the Windows host's. A double-quoted `powershell.exe
+ * -Command` is expanded by bash first, which strips `$` and hands PowerShell
+ * a script that cannot parse.
  */
 function wslNote(distro: string): string {
-	return `The project is inside the WSL distro ${distro}: commands run there, in Linux with bash, and paths are Linux paths. Windows programs on its PATH (*.exe) run on Windows, not in the distro — use the Linux tools. localhost in the distro may not reach servers on the Windows side.`;
+	return `The project is inside the WSL distro ${distro}: commands run there, in Linux with bash, and paths are Linux paths. Windows programs on its PATH (*.exe) run on Windows, not in the distro — use the Linux tools. Calling powershell.exe -Command "..." lets bash expand $variables before PowerShell parses, so $x.prop arrives as .prop and the parser fails; put the script in single quotes if you must call it. localhost in the distro may not reach servers on the Windows side.`;
 }
 
 /**
  * A session in a Windows folder: PowerShell, not bash. 5.1 has no `&&`
- * or `||`, which models reach for first.
+ * or `||`, which models reach for first. The other parse errors that keep
+ * coming back are a bash heredoc, a nested powershell -Command (this shell
+ * expands `$` before the inner one parses), and bash quoting.
  */
 function powershellNote(ps: { pwsh: boolean }): string {
 	const which = ps.pwsh ? 'PowerShell 7' : 'Windows PowerShell 5.1';
 	const chain = ps.pwsh
 		? ''
-		: ' It has no && or ||: separate commands with ; and test $? (npm ci; if ($?) { npm test }).';
-	return `The project is a Windows folder: commands run in ${which}, not bash, and paths are Windows paths. Use PowerShell (Get-ChildItem, Select-String, $env:NAME) or native programs (git, npm, python).${chain}`;
+		: ' It has no && or ||: separate commands with ; and test $? (npm ci; if ($?) { npm test }). That includes after a quoted commit message — && there is still the separator, and the parser rejects it.';
+	return (
+		`The project is a Windows folder: commands run in ${which}, not bash, and paths are Windows paths. Use PowerShell (Get-ChildItem, Select-String, $env:NAME) or native programs (git, npm, python).${chain} ` +
+		'The command already runs in that PowerShell. Do not wrap it in powershell -Command or powershell -File: the outer shell expands $variables first, so $u.default_branch arrives as .default_branch and parsing fails. ' +
+		"No bash heredocs (git commit -F - <<'MSG', python - <<'PY'). Write the message or the script with fs_write_text and pass the file (git commit -F msg.txt, python script.py). " +
+		"A here-string is allowed only when its header is the last thing on the line and its closer is the first thing on a line. $m = @' Cover the... on one line is a parse error. " +
+		"Do not put a backslash before a quote; that is bash, and the string never terminates. Put a search pattern in single quotes (Select-String -Pattern 'mcp|/mcp'). " +
+		'curl is an alias of Invoke-WebRequest: call curl.exe for curl flags (-s, -o). ' +
+		'A type test is -is, not is. A foreach statement is not a pipeline: use ForEach-Object, or collect into a variable and pipe that. Parentheses group an expression, not statements: (git status; $?) is a parse error — use $(git status; $?) or two statements separated by ;.'
+	);
 }
 
 /** True on macOS. The platform comes from the user agent. */
@@ -217,6 +235,17 @@ function platformNote(opts: BuildCodePromptOpts): string {
 	return (opts.macOS ?? isMacOS()) ? ` ${MAC_BASH_NOTE}` : '';
 }
 
+/**
+ * How to join several commands in one call. Said before the shell note, so
+ * 5.1 must not be told to use `&&` here — that sentence is what it follows.
+ */
+function chainClause(opts: BuildCodePromptOpts): string {
+	if (opts.powershell && !opts.powershell.pwsh) {
+		return 'so put what one call needs in that call, joined as the shell note below says.';
+	}
+	return 'so chain with && when needed.';
+}
+
 const HANDOFF_TOOL =
 	'- open_in_shell — hand ONE command to the user: it opens a Shell tab at the project folder with the command typed in, the user presses Enter, and you get the exit code and output (and the command that ran, if they changed it).\n';
 
@@ -326,7 +355,7 @@ ${session.rules} Commands run one at a time in the project folder without a term
 TOOLS:
 ${session.tools}
 ${session.run} ${UNIX_CAPTURE_NOTE}
-${WEB_TOOLS}
+${webTools(!!opts.powershell)}
 
 HOW TO WORK:
 - Search first (code_grep, code_glob), then read only the slices you need.${verify}
@@ -350,7 +379,7 @@ ${GUIDE_PROMPT}${feedbackPromptSection()}
 SESSION:
 Project folder: ${opts.root}${sessionNotes(opts)}
 
-Commands you run with run_command execute one at a time in the project folder, without a terminal: nothing can be typed into them, and a \`cd\` or an exported variable does not carry over to the next call, so chain with && when needed. Paths for file tools are relative to the project folder. The project folder is your boundary: a command that reaches outside it needs the user's approval.${platformNote(opts)}
+Commands you run with run_command execute one at a time in the project folder, without a terminal: nothing can be typed into them, and a \`cd\` or an exported variable does not carry over to the next call, ${chainClause(opts)} Paths for file tools are relative to the project folder. The project folder is your boundary: a command that reaches outside it needs the user's approval.${platformNote(opts)}
 
 TOOLS:
 ${helperLines(opts)}${fileTools(opts.readOnly)}
@@ -358,7 +387,7 @@ ${helperLines(opts)}${fileTools(opts.readOnly)}
 - command_output — the latest output of a background command, by the id run_command returned, and whether it is still running.
 - command_stop — stop a background command, and everything it started.
 ${handoffToolLine(opts)}- open_in_editor — open files in an editor window for the user to look at. It returns at once and does not report their edits.
-${WEB_TOOLS}${mediaLines(opts)}${delegateSection(opts.delegate)}${toolIndexSection(opts.deferred)}
+${webTools(!!opts.powershell)}${mediaLines(opts)}${delegateSection(opts.delegate)}${toolIndexSection(opts.deferred)}
 
 RUNNING PROCESSES:
 - Servers / watchers / GUIs (anything that does not exit on its own): start them with run_command background:true. Check on one with command_output and stop it with command_stop when you are done with it. Do NOT run these in the foreground — they will just time out.

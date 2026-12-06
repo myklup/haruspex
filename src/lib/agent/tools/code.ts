@@ -258,7 +258,7 @@ registerTool({
 		function: {
 			name: 'run_command',
 			description:
-				"Run a shell command in the project. When driven from a terminal session it runs in your live interactive shell (sharing the activated venv / env / cwd) and appears in your terminal; otherwise it runs one-shot. cwd/env changes from a one-shot don't persist between calls, so chain with && when needed. Output is truncated past ~16KB; if so, the full output is saved to a file path you can read with fs_read_text. For a server, watcher, or any program that does not exit on its own, set background:true (returns immediately, doesn't tie up the terminal) — add watch:true if you want to be notified when it finishes. Do NOT run such a program in the foreground; it will just time out.",
+				"Run a shell command in the project. When driven from a terminal session it runs in your live interactive shell (sharing the activated venv / env / cwd) and appears in your terminal; otherwise it runs one-shot. cwd/env changes from a one-shot don't persist between calls, so one call must contain everything it needs (&& in bash and PowerShell 7; ; and if ($?) { } in Windows PowerShell 5.1, which has no && or ||). Output is truncated past ~16KB; if so, the full output is saved to a file path you can read with fs_read_text. For a server, watcher, or any program that does not exit on its own, set background:true (returns immediately, doesn't tie up the terminal) — add watch:true if you want to be notified when it finishes. Do NOT run such a program in the foreground; it will just time out.",
 			parameters: {
 				type: 'object',
 				properties: {

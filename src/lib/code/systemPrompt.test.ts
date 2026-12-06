@@ -47,6 +47,8 @@ describe('Code tab prompt', () => {
 		const text = tab({ root: '/home/tim/p', wslDistro: 'Ubuntu', macOS: true });
 		expect(text).toContain('inside the WSL distro Ubuntu');
 		expect(text).toContain('*.exe');
+		expect(text).toContain('powershell.exe -Command');
+		expect(text).toContain('single quotes');
 		expect(text).not.toContain('bash 3.2');
 		expect(tab()).not.toContain('WSL');
 	});
@@ -55,9 +57,18 @@ describe('Code tab prompt', () => {
 		const seven = tab({ root: 'C:\\p', powershell: { pwsh: true }, macOS: false });
 		expect(seven).toContain('PowerShell 7');
 		expect(seven).not.toContain('no && or ||');
+		expect(seven).toContain("<<'MSG'");
+		expect(seven).toContain('powershell -Command');
+		expect(seven).toContain('curl.exe');
+		expect(seven).toContain('-is');
 		const five = tab({ root: 'C:\\p', powershell: { pwsh: false }, macOS: false });
 		expect(five).toContain('Windows PowerShell 5.1');
 		expect(five).toContain('no && or ||');
+		// The earlier "chain with &&" sentence is what 5.1 follows. It must not be there.
+		expect(five).not.toContain('chain with &&');
+		expect(five).toContain('joined as the shell note below says');
+		expect(tab()).toContain('chain with &&');
+		expect(tab()).not.toContain("<<'MSG'");
 	});
 
 	it('steers away from bash-4 features on macOS only', () => {
